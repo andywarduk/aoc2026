@@ -16,16 +16,16 @@ pub fn main(init: std.process.Init) !void {
     defer gpa.free(input);
 
     // Run parts
-    try aoc.printAnswers(init, part1(init.gpa, input), part2(init.gpa, input));
+    try aoc.printAnswers(init, try part1(gpa, input), try part2(gpa, input));
 }
 
-fn part1(allocator: Allocator, input: []const InputEnt) u64 {
+fn part1(allocator: Allocator, input: []const InputEnt) !u64 {
     _ = allocator;
     _ = input;
     return 0; // TODO
 }
 
-fn part2(allocator: Allocator, input: []const InputEnt) u64 {
+fn part2(allocator: Allocator, input: []const InputEnt) !u64 {
     _ = allocator;
     _ = input;
     return 0; // TODO
@@ -51,6 +51,6 @@ test "example 1" {
     const input = try aoc.input.parseLines(gpa, example1, inputTransform);
     defer gpa.free(input);
 
-    try std.testing.expectEqual(0, part1(gpa, input)); // TODO
-    try std.testing.expectEqual(0, part2(gpa, input)); // TODO
+    try std.testing.expectEqual(0, try part1(gpa, input)); // TODO
+    try std.testing.expectEqual(0, try part2(gpa, input)); // TODO
 }
