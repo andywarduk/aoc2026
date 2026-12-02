@@ -1,0 +1,6 @@
+.zig-cache/
+zig-out/
+inputs/
+token.txt
+.DS_Store
+*.bak
