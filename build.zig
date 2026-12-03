@@ -25,7 +25,9 @@ pub fn build(b: *std.Build) void {
     });
 
     const test_all = b.step("test", "Run all tests");
-    test_all.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = aoc })).step);
+    const run_aoc_tests = b.addRunArtifact(b.addTest(.{ .root_module = aoc }));
+    run_aoc_tests.has_side_effects = true; // Always re-run, never report a cached result
+    test_all.dependOn(&run_aoc_tests.step);
 
     var day: u8 = 1;
     while (day <= 25) : (day += 1) {
@@ -55,6 +57,7 @@ pub fn build(b: *std.Build) void {
 
         // Tests
         const run_tests = b.addRunArtifact(b.addTest(.{ .root_module = mod }));
+        run_tests.has_side_effects = true; // Always re-run, never report a cached result
         b.step(b.fmt("test-{s}", .{name}), b.fmt("Test {s}", .{name})).dependOn(&run_tests.step);
         test_all.dependOn(&run_tests.step);
     }

@@ -3,4 +3,13 @@
     "[zig]": {
         "editor.defaultFormatter": "ziglang.vscode-zig"
     },
+    "zig.testArgs": [
+        "test",
+        "--test-filter",
+        "${filter}",
+        "--dep",
+        "aoc",
+        "-Mroot=${path}",
+        "-Maoc=${workspaceFolder}/aoc/aoc.zig"
+    ],
 }

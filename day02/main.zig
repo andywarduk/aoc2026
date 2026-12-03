@@ -20,7 +20,7 @@ pub fn main(init: std.process.Init) !void {
 
 const order = "roygbvroygbv";
 
-fn part1(input: []const u8) u64 {
+pub fn part1(input: []const u8) u64 {
     var cur_pos: u8 = 'r';
     var answer: u64 = 0;
 
@@ -34,7 +34,7 @@ fn part1(input: []const u8) u64 {
     return answer;
 }
 
-fn part2(allocator: Allocator, input: []const u8) !u64 {
+pub fn part2(allocator: Allocator, input: []const u8) !u64 {
     // Count occurrences of each color
     const Map = std.AutoHashMap(u8, u16);
     var count_map = Map.init(allocator);
@@ -70,44 +70,7 @@ fn part2(allocator: Allocator, input: []const u8) !u64 {
 }
 
 // Tests
-fn part1Tester(example: []const u8, expected: u64) !void {
-    const input = try aoc.input.firstLine(example);
-    try std.testing.expectEqual(expected, part1(input));
-}
 
-fn part2Tester(example: []const u8, expected: u64) !void {
-    const input = try aoc.input.firstLine(example);
-    try std.testing.expectEqual(expected, try part2(std.testing.allocator, input));
-}
-
-test "example 1-1" {
-    try part1Tester("obbvb", 16);
-}
-
-test "example 1-2" {
-    try part1Tester("roygbv", 11);
-}
-
-test "example 1-3" {
-    try part1Tester("vbgyor", 30);
-}
-
-test "example 1-4" {
-    try part1Tester("vvvvvv", 35);
-}
-
-test "example 2-1" {
-    try part2Tester("rybryb", 32);
-}
-
-test "example 2-2" {
-    try part2Tester("vrvbvg", 33);
-}
-
-test "example 2-3" {
-    try part2Tester("groovyyoyo", 55);
-}
-
-test "example 2-4" {
-    try part2Tester("roygbvroygbvroygbv", 103);
+test {
+    _ = @import("tests.zig");
 }

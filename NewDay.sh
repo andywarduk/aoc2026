@@ -21,5 +21,6 @@ fi
 
 mkdir "$dir"
 sed "s|^const day = 0;.*|const day = $day;|" template/main.zig > "$dir/main.zig"
+cp template/tests.zig "$dir/tests.zig"
 
-echo "Created $dir/main.zig - run with ./Run.sh $day, test with ./Test.sh $day"
+echo "Created $dir/main.zig and $dir/tests.zig - run with ./Run.sh $day, test with ./Test.sh $day"

@@ -19,13 +19,13 @@ pub fn main(init: std.process.Init) !void {
     try aoc.printAnswers(init, try part1(gpa, input), try part2(gpa, input));
 }
 
-fn part1(allocator: Allocator, input: []const InputEnt) !u64 {
+pub fn part1(allocator: Allocator, input: []const InputEnt) !u64 {
     _ = allocator;
     _ = input;
     return 0; // TODO
 }
 
-fn part2(allocator: Allocator, input: []const InputEnt) !u64 {
+pub fn part2(allocator: Allocator, input: []const InputEnt) !u64 {
     _ = allocator;
     _ = input;
     return 0; // TODO
@@ -33,24 +33,15 @@ fn part2(allocator: Allocator, input: []const InputEnt) !u64 {
 
 // Input parsing
 
-const InputEnt = []const u8; // TODO
+pub const InputEnt = []const u8; // TODO
 
-fn inputTransform(line: []const u8) !InputEnt {
+pub fn inputTransform(line: []const u8) !InputEnt {
     // TODO
     return line;
 }
 
 // Tests
 
-const example1 =
-    \\TODO
-;
-
-test "example 1" {
-    const gpa = std.testing.allocator;
-    const input = try aoc.input.parseLines(gpa, example1, inputTransform);
-    defer gpa.free(input);
-
-    try std.testing.expectEqual(0, try part1(gpa, input)); // TODO
-    try std.testing.expectEqual(0, try part2(gpa, input)); // TODO
+test {
+    _ = @import("tests.zig");
 }

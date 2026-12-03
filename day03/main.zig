@@ -19,7 +19,7 @@ pub fn main(init: std.process.Init) !void {
     try aoc.printAnswers(init, part1(input), try part2(gpa, input));
 }
 
-fn part1(input: []const InputEnt) u64 {
+pub fn part1(input: []const InputEnt) u64 {
     var answer: u64 = 0;
 
     // Find a top left tree
@@ -62,7 +62,7 @@ fn isTree(input: []const InputEnt, coord: Coord) bool {
     return line[@intCast(coord.col)] == .tree;
 }
 
-fn part2(allocator: Allocator, input: []const InputEnt) !u64 {
+pub fn part2(allocator: Allocator, input: []const InputEnt) !u64 {
     var trees: std.ArrayList(Coord) = .empty;
     defer trees.deinit(allocator);
 
@@ -104,9 +104,9 @@ const Square = enum {
     tree,
 };
 
-const InputEnt = []const Square;
+pub const InputEnt = []const Square;
 
-fn inputTransform(allocator: Allocator, line: []const u8) !InputEnt {
+pub fn inputTransform(allocator: Allocator, line: []const u8) !InputEnt {
     const out = try allocator.alloc(Square, line.len);
     errdefer allocator.free(out);
 
@@ -121,241 +121,6 @@ fn inputTransform(allocator: Allocator, line: []const u8) !InputEnt {
 
 // Tests
 
-const example1_1 =
-    \\#...#
-    \\.....
-    \\.....
-    \\.....
-    \\#...#
-;
-
-const example1_2 =
-    \\.#..#
-    \\.....
-    \\.....
-    \\.#..#
-    \\.....
-;
-
-const example1_3 =
-    \\.....
-    \\.....
-    \\.##..
-    \\.##..
-    \\.....
-;
-
-const example1_4 =
-    \\#.###
-    \\.##.#
-    \\##.##
-    \\.#.#.
-    \\.##.#
-;
-
-const example1_5 =
-    \\#..#
-    \\.##.
-    \\.##.
-    \\#..#
-;
-
-const example1_6 =
-    \\#...#
-    \\.....
-    \\..#.#
-    \\.....
-    \\#.#.#
-;
-
-const example1_7 =
-    \\#...#..
-    \\.......
-    \\..#...#
-    \\.......
-    \\#...#..
-    \\.......
-    \\..#...#
-;
-
-const example1_8 =
-    \\.##..
-    \\.##.#
-    \\.....
-    \\#.##.
-    \\..##.
-;
-
-const example1_9 =
-    \\#.#.#
-    \\.....
-    \\#.#.#
-    \\.....
-    \\#.#.#
-;
-
-const example1_10 =
-    \\#####
-    \\#####
-    \\#####
-    \\#####
-    \\#####
-;
-
-const example2_1 =
-    \\#...#
-    \\.....
-    \\.....
-    \\.....
-    \\#...#
-;
-
-const example2_2 =
-    \\.#...
-    \\....#
-    \\.....
-    \\#....
-    \\...#.
-;
-
-const example2_3 =
-    \\..#..
-    \\.....
-    \\#...#
-    \\.....
-    \\..#..
-;
-
-const example2_4 =
-    \\....#..
-    \\.......
-    \\#......
-    \\.......
-    \\......#
-    \\.......
-    \\..#....
-;
-
-const example2_5 =
-    \\#..#..#
-    \\.......
-    \\.......
-    \\#..#..#
-    \\.......
-    \\.......
-    \\#..#..#
-;
-
-const example2_6 =
-    \\..#....
-    \\....#..
-    \\.#....#
-    \\...#...
-    \\#....#.
-    \\..#....
-    \\....#..
-;
-
-const example2_7 =
-    \\#.###
-    \\.##.#
-    \\##.##
-    \\.#.#.
-    \\.##.#
-;
-
-const example2_8 =
-    \\#######
-    \\#######
-    \\#######
-    \\#######
-    \\#######
-    \\#######
-    \\#######
-;
-
-fn testExample1(example: []const u8, expected: u64) !void {
-    const gpa = std.testing.allocator;
-    const input = try aoc.input.parseLinesWithAllocator(gpa, example, inputTransform);
-    defer aoc.input.freeInput(gpa, input);
-    try std.testing.expectEqual(expected, part1(input));
-}
-
-fn testExample2(example: []const u8, expected: u64) !void {
-    const gpa = std.testing.allocator;
-    const input = try aoc.input.parseLinesWithAllocator(gpa, example, inputTransform);
-    defer aoc.input.freeInput(gpa, input);
-    try std.testing.expectEqual(expected, try part2(gpa, input));
-}
-
-test "example 1-1" {
-    try testExample1(example1_1, 1);
-}
-
-test "example 1-2" {
-    try testExample1(example1_2, 1);
-}
-
-test "example 1-3" {
-    try testExample1(example1_3, 1);
-}
-
-test "example 1-4" {
-    try testExample1(example1_4, 1);
-}
-
-test "example 1-5" {
-    try testExample1(example1_5, 2);
-}
-
-test "example 1-6" {
-    try testExample1(example1_6, 2);
-}
-
-test "example 1-7" {
-    try testExample1(example1_7, 2);
-}
-
-test "example 1-8" {
-    try testExample1(example1_8, 2);
-}
-
-test "example 1-9" {
-    try testExample1(example1_9, 5);
-}
-
-test "example 1-10" {
-    try testExample1(example1_10, 30);
-}
-
-test "example 2-1" {
-    try testExample2(example2_1, 1);
-}
-
-test "example 2-2" {
-    try testExample2(example2_2, 1);
-}
-
-test "example 2-3" {
-    try testExample2(example2_3, 1);
-}
-
-test "example 2-4" {
-    try testExample2(example2_4, 1);
-}
-
-test "example 2-5" {
-    try testExample2(example2_5, 6);
-}
-
-test "example 2-6" {
-    try testExample2(example2_6, 6);
-}
-
-test "example 2-7" {
-    try testExample2(example2_7, 5);
-}
-
-test "example 2-8" {
-    try testExample2(example2_8, 196);
+test {
+    _ = @import("tests.zig");
 }

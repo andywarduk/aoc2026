@@ -18,11 +18,11 @@ pub fn main(init: std.process.Init) !void {
     try aoc.printAnswers(init, try part1(gpa, input), try part2(gpa, input));
 }
 
-fn part1(allocator: Allocator, input: []const InputEnt) !u64 {
+pub fn part1(allocator: Allocator, input: []const InputEnt) !u64 {
     return solve(allocator, input, true);
 }
 
-fn part2(allocator: Allocator, input: []const InputEnt) !u64 {
+pub fn part2(allocator: Allocator, input: []const InputEnt) !u64 {
     return solve(allocator, input, false);
 }
 
@@ -71,50 +71,14 @@ fn solve(allocator: Allocator, input: []const InputEnt, comptime most_common: bo
 
 // Input parsing
 
-const InputEnt = u16;
+pub const InputEnt = u16;
 
-fn inputTransform(line: []const u8) !InputEnt {
+pub fn inputTransform(line: []const u8) !InputEnt {
     return std.fmt.parseInt(u16, line, 10);
 }
 
 // Tests
 
-const example1 =
-    \\57
-    \\57
-    \\55
-    \\57
-    \\76
-    \\78
-    \\57
-    \\45
-    \\43
-    \\78
-    \\43
-    \\76
-    \\43
-    \\78
-    \\57
-    \\45
-    \\57
-    \\76
-    \\43
-    \\43
-    \\76
-;
-
-test "example 1" {
-    const gpa = std.testing.allocator;
-    const input = try aoc.input.parseLines(gpa, example1, inputTransform);
-    defer gpa.free(input);
-
-    try std.testing.expectEqual(186276, try part1(gpa, input));
-}
-
-test "example 2" {
-    const gpa = std.testing.allocator;
-    const input = try aoc.input.parseLines(gpa, example1, inputTransform);
-    defer gpa.free(input);
-
-    try std.testing.expectEqual(193050, try part2(gpa, input));
+test {
+    _ = @import("tests.zig");
 }
