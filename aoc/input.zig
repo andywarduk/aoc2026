@@ -74,6 +74,35 @@ pub fn parseLines(
     return list.toOwnedSlice(gpa);
 }
 
+pub fn parseLinesWithAllocator(
+    gpa: Allocator,
+    text: []const u8,
+    comptime transform: anytype,
+) ![]TransformResult(transform) {
+    const T = TransformResult(transform);
+    var list: std.ArrayList(T) = .empty;
+    errdefer {
+        for (list.items) |item| gpa.free(item);
+        list.deinit(gpa);
+    }
+
+    var it = lines(text);
+    while (it.next()) |line| {
+        const R = @typeInfo(@TypeOf(transform)).@"fn".return_type.?;
+        const value = if (@typeInfo(R) == .error_union) try transform(gpa, line) else transform(gpa, line);
+        errdefer gpa.free(value);
+        try list.append(gpa, value);
+    }
+
+    return list.toOwnedSlice(gpa);
+}
+
+/// Frees a slice returned by `parseLinesWithAllocator`, including each item.
+pub fn freeInput(gpa: Allocator, input: anytype) void {
+    for (input) |item| gpa.free(item);
+    gpa.free(input);
+}
+
 /// Returns the first non-empty line of `text`.
 pub fn firstLine(text: []const u8) ![]const u8 {
     var it = lines(text);
