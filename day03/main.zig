@@ -16,29 +16,27 @@ pub fn main(init: std.process.Init) !void {
     defer aoc.input.freeInput(gpa, input);
 
     // Run parts
-    try aoc.printAnswers(init, try part1(input), try part2(gpa, input));
+    try aoc.printAnswers(init, part1(input), try part2(gpa, input));
 }
 
-fn part1(input: []const InputEnt) !u64 {
+fn part1(input: []const InputEnt) u64 {
     var answer: u64 = 0;
 
     // Find a top left tree
     for (input, 0..) |top_line, top_row| {
         for (top_line, 0..) |topleft_square, left_col| {
-            if (topleft_square == Square.Tree) {
+            if (topleft_square == .tree) {
                 // Look for top right tree on this row
                 for (top_line[left_col + 1 ..], left_col + 1..) |topright_square, right_col| {
-                    if (topright_square == Square.Tree) {
+                    if (topright_square == .tree) {
                         // Look for bottom left and bottom right trees
                         const length = right_col - left_col;
-                        const bottom_row = top_row + length;
+                        const bottom_row: isize = @intCast(top_row + length);
 
-                        if (bottom_row < input.len) {
-                            const bottom_line = input[bottom_row];
-
-                            if (bottom_line[left_col] == Square.Tree and bottom_line[right_col] == Square.Tree) {
-                                answer += 1;
-                            }
+                        if (isTree(input, .{ .row = bottom_row, .col = @intCast(left_col) }) and
+                            isTree(input, .{ .row = bottom_row, .col = @intCast(right_col) }))
+                        {
+                            answer += 1;
                         }
                     }
                 }
@@ -50,97 +48,75 @@ fn part1(input: []const InputEnt) !u64 {
 }
 
 const Coord = struct {
-    row: i16,
-    col: i16,
+    row: isize,
+    col: isize,
 };
 
+fn isTree(input: []const InputEnt, coord: Coord) bool {
+    if (coord.row < 0 or coord.row >= input.len) return false;
+
+    const line = input[@intCast(coord.row)];
+
+    if (coord.col < 0 or coord.col >= line.len) return false;
+
+    return line[@intCast(coord.col)] == .tree;
+}
+
 fn part2(allocator: Allocator, input: []const InputEnt) !u64 {
-    var answer: u64 = 0;
-
-    var coords: std.ArrayList(Coord) = .empty;
-    defer coords.deinit(allocator);
-
-    var coords_set: std.AutoHashMap(Coord, void) = std.AutoHashMap(Coord, void).init(allocator);
-    defer coords_set.deinit();
+    var trees: std.ArrayList(Coord) = .empty;
+    defer trees.deinit(allocator);
 
     for (input, 0..) |line, row| {
         for (line, 0..) |square, col| {
-            if (square == Square.Tree) {
-                const coord = Coord{ .row = @intCast(row), .col = @intCast(col) };
-                try coords.append(allocator, coord);
-                try coords_set.put(coord, {});
+            if (square == .tree) {
+                try trees.append(allocator, .{ .row = @intCast(row), .col = @intCast(col) });
             }
         }
     }
 
-    while (coords.pop()) |coord| {
-        _ = coords_set.remove(coord);
-        var touched: std.AutoHashMap(Coord, void) = std.AutoHashMap(Coord, void).init(allocator);
+    // Treat each ordered pair (a, b) as a side of a square and rotate it 90 degrees to find the other two corners
+    var count: u64 = 0;
 
-        for (coords.items) |other| {
-            if (touched.contains(other)) continue;
-            try touched.put(other, {});
+    for (trees.items) |a| {
+        for (trees.items) |b| {
+            const dr = b.row - a.row;
+            const dc = b.col - a.col;
 
-            const dx: i16 = other.col - coord.col;
-            const dy: i16 = other.row - coord.row;
+            // Skip self
+            if (dr == 0 and dc == 0) continue;
 
-            const other1_1 = Coord{ .row = coord.row - dx, .col = coord.col + dy };
-
-            if (coords_set.contains(other1_1)) {
-                try touched.put(other1_1, {});
-
-                const other1_2 = Coord{ .row = other.row - dx, .col = other.col + dy };
-
-                if (coords_set.contains(other1_2)) {
-                    try touched.put(other1_2, {});
-
-                    answer += 1;
-                }
-            }
-
-            const other2_1 = Coord{ .row = coord.row + dx, .col = coord.col - dy };
-
-            if (coords_set.contains(other2_1)) {
-                try touched.put(other2_1, {});
-
-                const other2_2 = Coord{ .row = other.row + dx, .col = other.col - dy };
-
-                if (coords_set.contains(other2_2)) {
-                    try touched.put(other2_2, {});
-
-                    answer += 1;
-                }
+            if (isTree(input, .{ .row = b.row - dc, .col = b.col + dr }) and
+                isTree(input, .{ .row = a.row - dc, .col = a.col + dr }))
+            {
+                count += 1;
             }
         }
-
-        touched.deinit();
     }
 
-    return answer;
+    // Each square is counted 4 times, once for each corner, so divide by 4
+    return count / 4;
 }
 
 // Input parsing
 
 const Square = enum {
-    Open,
-    Tree,
+    open,
+    tree,
 };
 
 const InputEnt = []const Square;
 
 fn inputTransform(allocator: Allocator, line: []const u8) !InputEnt {
-    var list: std.ArrayList(Square) = .empty;
-    errdefer list.deinit(allocator);
+    const out = try allocator.alloc(Square, line.len);
+    errdefer allocator.free(out);
 
-    for (line) |c| {
-        switch (c) {
-            '.' => try list.append(allocator, Square.Open),
-            '#' => try list.append(allocator, Square.Tree),
-            else => @panic("Invalid character"),
-        }
-    }
+    for (line, out) |c, *sq| sq.* = switch (c) {
+        '.' => .open,
+        '#' => .tree,
+        else => return error.InvalidCharacter,
+    };
 
-    return list.toOwnedSlice(allocator);
+    return out;
 }
 
 // Tests
@@ -302,7 +278,7 @@ fn testExample1(example: []const u8, expected: u64) !void {
     const gpa = std.testing.allocator;
     const input = try aoc.input.parseLinesWithAllocator(gpa, example, inputTransform);
     defer aoc.input.freeInput(gpa, input);
-    try std.testing.expectEqual(expected, try part1(input));
+    try std.testing.expectEqual(expected, part1(input));
 }
 
 fn testExample2(example: []const u8, expected: u64) !void {
