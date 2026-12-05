@@ -22,14 +22,18 @@ pub fn main(init: std.process.Init) !void {
 const NumSet1 = std.AutoHashMapUnmanaged(u64, void);
 
 pub fn part1(allocator: Allocator, input: []const InputEnt) !u64 {
+    // Get the buttons from the first line of input
     if (input.len == 0) return error.InvalidInput;
     const buttons = input[0];
 
+    // Use a hash set to track the numbers that can be reached by pressing 3 buttons
     var number_set: NumSet1 = .empty;
     defer number_set.deinit(allocator);
 
+    // Recursively push all combinations of 3 buttons, adding the results to the set
     try pushButtons1(allocator, &number_set, buttons, 1, 0);
 
+    // Sum the reachable numbers
     var answer: u64 = 0;
 
     var iter = number_set.keyIterator();
@@ -41,28 +45,57 @@ pub fn part1(allocator: Allocator, input: []const InputEnt) !u64 {
 }
 
 fn pushButtons1(allocator: Allocator, number_set: *NumSet1, buttons: []const Operation, depth: u64, start_acc: u64) !void {
+    // Loop through the buttons
     for (buttons) |op| {
+        // Execute the button operation
         const acc = try op.exec(start_acc);
 
+        // If we haven't pushed 3 buttons yet, recurse to push another button
         if (depth < 3) {
             try pushButtons1(allocator, number_set, buttons, depth + 1, acc);
         } else {
+            // If we've pushed 3 buttons, add the result to the set
             try number_set.put(allocator, acc, {});
         }
     }
 }
 
-const max_value = 9999;
-const NumSet2 = std.StaticBitSet(max_value + 1);
+const cutoff = 10_000;
+const NumSet2 = std.StaticBitSet(cutoff);
 
 pub fn part2(input: []const InputEnt) !u64 {
+    // Get the buttons from the first line of input
     if (input.len == 0) return error.InvalidInput;
     const buttons = input[0];
 
+    // Use a bitset to track the numbers that can be reached by pressing any number of buttons, up to a cutoff
     var number_set: NumSet2 = .empty;
 
-    try pushButtons2(&number_set, buttons, 0);
+    // Create a stack to hold the numbers to explore
+    var stack_buffer: [cutoff]u16 = undefined;
+    var stack: std.ArrayList(u16) = .initBuffer(&stack_buffer);
 
+    // Start the search from 0
+    number_set.set(0);
+    stack.appendAssumeCapacity(0);
+
+    // Loop until there are no more numbers to explore
+    while (stack.pop()) |start_acc| {
+        for (buttons) |op| {
+            // Execute the button operation
+            const acc = op.exec(start_acc) catch continue;
+
+            // If the result is above the cutoff or already in the set, skip it
+            if (acc >= cutoff) continue;
+            if (number_set.isSet(acc)) continue;
+
+            // Add the result to the set and push it onto the stack to explore further
+            number_set.set(acc);
+            stack.appendAssumeCapacity(@intCast(acc));
+        }
+    }
+
+    // Sum the reachable numbers
     var answer: u64 = 0;
 
     var iter = number_set.iterator(.{});
@@ -73,23 +106,9 @@ pub fn part2(input: []const InputEnt) !u64 {
     return answer;
 }
 
-fn pushButtons2(number_set: *NumSet2, buttons: []const Operation, start_acc: u64) !void {
-    for (buttons) |op| {
-        // An overflowed result would be > max_value anyway, so skip it like any other out-of-range value
-        const acc = op.exec(start_acc) catch continue;
-
-        if (acc > max_value) continue;
-        if (number_set.isSet(acc)) continue;
-
-        number_set.set(acc);
-
-        try pushButtons2(number_set, buttons, acc);
-    }
-}
-
 // Input parsing
 
-const Operation = union(enum) {
+pub const Operation = union(enum) {
     append: u64,
     multiply: u64,
     divide: u64,
@@ -100,7 +119,7 @@ const Operation = union(enum) {
     octal,
     backspace,
 
-    fn exec(self: Operation, acc: u64) error{Overflow}!u64 {
+    pub fn exec(self: Operation, acc: u64) error{Overflow}!u64 {
         return switch (self) {
             .append => |num| try std.math.add(u64, try std.math.mul(u64, acc, 10), num),
             .multiply => |num| try std.math.mul(u64, acc, num),
@@ -108,29 +127,40 @@ const Operation = union(enum) {
             .replace => |r| {
                 // Walk the decimal digits from least significant, swapping `from` for `to`
                 var result: u64 = 0;
-                var place: u64 = 1;
                 var rest = acc;
+                var place: u64 = 1;
+
                 while (true) {
                     var digit = rest % 10;
                     if (digit == r.from) digit = r.to;
-                    result = try std.math.add(u64, result, try std.math.mul(u64, digit, place));
+
+                    const add = try std.math.mul(u64, digit, place);
+                    result = try std.math.add(u64, result, add);
+
                     rest /= 10;
                     if (rest == 0) break;
                     place *= 10; // Can't overflow: rest > 0 means acc has another digit, so place <= 10^19
                 }
+
                 return result;
             },
             .octal => {
                 // Read the octal digits of acc as if they were decimal digits
                 var result: u64 = 0;
-                var place: u64 = 1;
                 var rest = acc;
+                var place: u64 = 1;
+
                 while (true) {
-                    result = try std.math.add(u64, result, try std.math.mul(u64, rest % 8, place));
+                    const digit = rest % 8;
+
+                    const add = try std.math.mul(u64, digit, place);
+                    result = try std.math.add(u64, result, add);
+
                     rest /= 8;
                     if (rest == 0) break;
-                    place = try std.math.mul(u64, place, 10); // Can overflow: up to 22 octal digits
+                    place = try std.math.mul(u64, place, 10); // Can overflow: u64 has up to 22 octal digits
                 }
+
                 return result;
             },
             .backspace => acc / 10,

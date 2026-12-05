@@ -36,18 +36,43 @@ test "reject multi-digit replace" {
     try std.testing.expectError(error.InvalidInput, day.inputTransform(std.testing.allocator, "[1->42]"));
 }
 
-test "multiply overflow is an error" {
-    try std.testing.expectError(error.Overflow, testPart1("[18446744073709551615] [*2]", 0));
+// Operation.exec unit tests: these call exec directly so each test exercises exactly one operation
+
+const max_u64 = std.math.maxInt(u64);
+
+fn exec(op: day.Operation, acc: u64) !u64 {
+    return op.exec(acc);
 }
 
-test "octal of a large number is an overflow error" {
+test "append" {
+    try std.testing.expectEqual(129, try exec(.{ .append = 9 }, 12));
+    try std.testing.expectError(error.Overflow, exec(.{ .append = 9 }, max_u64 / 10));
+    try std.testing.expectError(error.Overflow, exec(.{ .append = max_u64 }, 1));
+}
+
+test "multiply" {
+    try std.testing.expectEqual(108, try exec(.{ .multiply = 9 }, 12));
+    try std.testing.expectError(error.Overflow, exec(.{ .multiply = 2 }, max_u64));
+}
+
+test "replace" {
+    try std.testing.expectEqual(923, try exec(.{ .replace = .{ .from = 1, .to = 9 } }, 123));
+    try std.testing.expectEqual(929, try exec(.{ .replace = .{ .from = 1, .to = 9 } }, 121));
+    try std.testing.expectEqual(950, try exec(.{ .replace = .{ .from = 1, .to = 5 } }, 910)); // trailing zero kept
+    try std.testing.expectEqual(5, try exec(.{ .replace = .{ .from = 0, .to = 5 } }, 0)); // 0 has one digit
+    try std.testing.expectEqual(9, try exec(.{ .replace = .{ .from = 1, .to = 0 } }, 109)); // leading zero dropped
+    // Max u64 is 18446744073709551615; swapping 1 -> 9 would make it 98446744073709559695
+    try std.testing.expectError(error.Overflow, exec(.{ .replace = .{ .from = 1, .to = 9 } }, max_u64));
+}
+
+test "octal" {
+    try std.testing.expectEqual(0, try exec(.octal, 0));
+    try std.testing.expectEqual(7, try exec(.octal, 7));
+    try std.testing.expectEqual(10, try exec(.octal, 8)); // trailing zero kept
+    try std.testing.expectEqual(144, try exec(.octal, 100));
+    try std.testing.expectEqual(7777777777777777777, try exec(.octal, (1 << 57) - 1)); // largest that fits (19 digits)
     // Max u64 has 22 octal digits, too many to read back as a decimal u64
-    try std.testing.expectError(error.Overflow, testPart1("[18446744073709551615] [oct]", 0));
-}
-
-test "replace that grows past u64 is an overflow error" {
-    // Max u64 is 18446744073709551615; swapping 1 -> 9 makes it 98446744073709559695
-    try std.testing.expectError(error.Overflow, testPart1("[18446744073709551615] [1->9]", 0));
+    try std.testing.expectError(error.Overflow, exec(.octal, max_u64));
 }
 
 test "part 2 skips overflowing results" {
