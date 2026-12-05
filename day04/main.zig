@@ -23,7 +23,7 @@ pub fn part1(allocator: Allocator, input: []const InputEnt) !u64 {
     var answer: u64 = 0;
 
     for (input) |ent| {
-        answer += try calccost(allocator, ent);
+        answer += try calcCost(allocator, ent);
     }
 
     return answer;
@@ -33,14 +33,14 @@ pub fn part2(allocator: Allocator, input: []const InputEnt) !u64 {
     const concatenated = try std.mem.concat(allocator, u8, input);
     defer allocator.free(concatenated);
 
-    return calccost(allocator, concatenated);
+    return calcCost(allocator, concatenated);
 }
 
-fn calccost(allocator: Allocator, ent: InputEnt) !u64 {
+fn calcCost(allocator: Allocator, ent: InputEnt) !u64 {
     var cost: u64 = ent.len;
 
     for (1..ent.len) |try_cost| {
-        if (try cancover(allocator, ent, try_cost)) {
+        if (try canCover(allocator, ent, try_cost)) {
             cost = try_cost;
             break;
         }
@@ -49,14 +49,14 @@ fn calccost(allocator: Allocator, ent: InputEnt) !u64 {
     return cost;
 }
 
-fn cancover(allocator: Allocator, ent: InputEnt, cost: usize) !bool {
+fn canCover(allocator: Allocator, ent: InputEnt, cost: usize) !bool {
     const pattern = try allocator.alloc(u8, cost);
     defer allocator.free(pattern);
     @memcpy(pattern, ent[0..cost]);
 
     var start = cost;
 
-    while (start < ent.len) {
+    while (start < ent.len) : (start += cost) {
         const len = @min(cost, ent.len - start);
         const seg = ent[start .. start + len];
 
@@ -69,8 +69,6 @@ fn cancover(allocator: Allocator, ent: InputEnt, cost: usize) !bool {
                 }
             }
         }
-
-        start += cost;
     }
 
     return true;

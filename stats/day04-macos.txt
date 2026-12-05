@@ -1,7 +1,7 @@
 Part 1: 8023
 Part 2: 1524
         0.00 real         0.00 user         0.00 sys
-             2408448  maximum resident set size
+             2424832  maximum resident set size
                    0  average shared memory size
                    0  average unshared data size
                    0  average unshared stack size
@@ -15,9 +15,9 @@ Part 2: 1524
                    0  signals received
                    0  voluntary context switches
                    7  involuntary context switches
-            23080055  instructions retired
-             7222956  cycles elapsed
-             1671552  peak memory footprint
+            23033239  instructions retired
+             7260027  cycles elapsed
+             1687936  peak memory footprint
 ------------------------------------------
 Darwin 27.2.0 Darwin Kernel Version 27.2.0: Wed Oct 14 23:48:16 PDT 2026; root:xnu-13432.41.4~25/RELEASE_ARM64_T8112 arm64 arm
 zig 0.17.1
