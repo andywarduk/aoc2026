@@ -16,16 +16,19 @@ pub fn main(init: std.process.Init) !void {
     defer aoc.input.freeInput(gpa, input);
 
     // Run parts
-    try aoc.printAnswers(init, try part1(gpa, input), try part2(gpa, input));
+    try aoc.printAnswers(init, try part1(gpa, input), try part2(input));
 }
 
-pub fn part1(allocator: Allocator, input: []const InputEnt) !u64 {
-    const buttons = input[0];
-    const NumMap = std.AutoHashMap(u64, void);
-    var number_set = NumMap.init(allocator);
-    defer number_set.deinit();
+const NumSet1 = std.AutoHashMapUnmanaged(u64, void);
 
-    try push_buttons1(&number_set, buttons, 1, 0);
+pub fn part1(allocator: Allocator, input: []const InputEnt) !u64 {
+    if (input.len == 0) return error.InvalidInput;
+    const buttons = input[0];
+
+    var number_set: NumSet1 = .empty;
+    defer number_set.deinit(allocator);
+
+    try pushButtons1(allocator, &number_set, buttons, 1, 0);
 
     var answer: u64 = 0;
 
@@ -37,47 +40,50 @@ pub fn part1(allocator: Allocator, input: []const InputEnt) !u64 {
     return answer;
 }
 
-fn push_buttons1(number_set: *std.AutoHashMap(u64, void), buttons: []const Operation, depth: u64, start_acc: u64) !void {
+fn pushButtons1(allocator: Allocator, number_set: *NumSet1, buttons: []const Operation, depth: u64, start_acc: u64) !void {
     for (buttons) |op| {
         const acc = try op.exec(start_acc);
 
         if (depth < 3) {
-            try push_buttons1(number_set, buttons, depth + 1, acc);
+            try pushButtons1(allocator, number_set, buttons, depth + 1, acc);
         } else {
-            try number_set.put(acc, {});
+            try number_set.put(allocator, acc, {});
         }
     }
 }
 
-pub fn part2(allocator: Allocator, input: []const InputEnt) !u64 {
-    const buttons = input[0];
-    const NumMap = std.AutoHashMap(u64, void);
-    var number_set = NumMap.init(allocator);
-    defer number_set.deinit();
+const max_value = 9999;
+const NumSet2 = std.StaticBitSet(max_value + 1);
 
-    try push_buttons2(&number_set, buttons, 0);
+pub fn part2(input: []const InputEnt) !u64 {
+    if (input.len == 0) return error.InvalidInput;
+    const buttons = input[0];
+
+    var number_set: NumSet2 = .empty;
+
+    try pushButtons2(&number_set, buttons, 0);
 
     var answer: u64 = 0;
 
-    var iter = number_set.keyIterator();
-    while (iter.next()) |entry| {
-        answer += entry.*;
+    var iter = number_set.iterator(.{});
+    while (iter.next()) |num| {
+        answer += num;
     }
 
     return answer;
 }
 
-fn push_buttons2(number_set: *std.AutoHashMap(u64, void), buttons: []const Operation, start_acc: u64) !void {
+fn pushButtons2(number_set: *NumSet2, buttons: []const Operation, start_acc: u64) !void {
     for (buttons) |op| {
-        const acc = try op.exec(start_acc);
+        // An overflowed result would be > max_value anyway, so skip it like any other out-of-range value
+        const acc = op.exec(start_acc) catch continue;
 
-        if (acc > 9999) continue;
-        if (acc == start_acc) continue;
-        if (number_set.contains(acc)) continue;
+        if (acc > max_value) continue;
+        if (number_set.isSet(acc)) continue;
 
-        try number_set.put(acc, {});
+        number_set.set(acc);
 
-        try push_buttons2(number_set, buttons, acc);
+        try pushButtons2(number_set, buttons, acc);
     }
 }
 
@@ -94,21 +100,38 @@ const Operation = union(enum) {
     octal,
     backspace,
 
-    fn exec(self: Operation, acc: u64) !u64 {
+    fn exec(self: Operation, acc: u64) error{Overflow}!u64 {
         return switch (self) {
-            .append => |num| acc * 10 + num,
-            .multiply => |num| acc * num,
+            .append => |num| try std.math.add(u64, try std.math.mul(u64, acc, 10), num),
+            .multiply => |num| try std.math.mul(u64, acc, num),
             .divide => |num| acc / num,
             .replace => |r| {
-                var buffer: [20]u8 = undefined;
-                const str = try std.fmt.bufPrint(&buffer, "{}", .{acc});
-                std.mem.replaceScalar(u8, str, r.from + 0x30, r.to + 0x30);
-                return std.fmt.parseInt(u64, str, 10);
+                // Walk the decimal digits from least significant, swapping `from` for `to`
+                var result: u64 = 0;
+                var place: u64 = 1;
+                var rest = acc;
+                while (true) {
+                    var digit = rest % 10;
+                    if (digit == r.from) digit = r.to;
+                    result = try std.math.add(u64, result, try std.math.mul(u64, digit, place));
+                    rest /= 10;
+                    if (rest == 0) break;
+                    place *= 10; // Can't overflow: rest > 0 means acc has another digit, so place <= 10^19
+                }
+                return result;
             },
             .octal => {
-                var buffer: [20]u8 = undefined;
-                const octal_str = try std.fmt.bufPrint(&buffer, "{o}", .{acc});
-                return std.fmt.parseInt(u64, octal_str, 10);
+                // Read the octal digits of acc as if they were decimal digits
+                var result: u64 = 0;
+                var place: u64 = 1;
+                var rest = acc;
+                while (true) {
+                    result = try std.math.add(u64, result, try std.math.mul(u64, rest % 8, place));
+                    rest /= 8;
+                    if (rest == 0) break;
+                    place = try std.math.mul(u64, place, 10); // Can overflow: up to 22 octal digits
+                }
+                return result;
             },
             .backspace => acc / 10,
         };
@@ -134,11 +157,11 @@ pub fn inputTransform(allocator: Allocator, line: []const u8) !InputEnt {
             try operations.append(allocator, .{ .multiply = num });
         } else if (std.mem.startsWith(u8, trimmed, "/")) {
             const num = try std.fmt.parseInt(u64, trimmed[1..], 10);
+            if (num == 0) return error.InvalidInput;
             try operations.append(allocator, .{ .divide = num });
-        } else if (std.mem.indexOf(u8, trimmed, "->") != null) {
-            var parts = std.mem.splitSequence(u8, trimmed, "->");
-            const from = try std.fmt.parseInt(u8, parts.next() orelse return error.InvalidInput, 10);
-            const to = try std.fmt.parseInt(u8, parts.next() orelse return error.InvalidInput, 10);
+        } else if (std.mem.indexOf(u8, trimmed, "->")) |pos| {
+            const from = try parseDigit(trimmed[0..pos]);
+            const to = try parseDigit(trimmed[pos + 2 ..]);
             try operations.append(allocator, .{ .replace = .{ .from = from, .to = to } });
         } else {
             const num = try std.fmt.parseInt(u64, trimmed, 10);
@@ -147,6 +170,12 @@ pub fn inputTransform(allocator: Allocator, line: []const u8) !InputEnt {
     }
 
     return operations.toOwnedSlice(allocator);
+}
+
+fn parseDigit(str: []const u8) !u8 {
+    const digit = try std.fmt.parseInt(u8, str, 10);
+    if (digit > 9) return error.InvalidInput;
+    return digit;
 }
 
 // Tests
