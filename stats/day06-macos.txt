@@ -14,9 +14,9 @@ Part 2: 34,50
                    0  messages received
                    0  signals received
                    0  voluntary context switches
-                   8  involuntary context switches
-            24415341  instructions retired
-             9016017  cycles elapsed
+                   7  involuntary context switches
+            24549039  instructions retired
+             9835110  cycles elapsed
              1835392  peak memory footprint
 ------------------------------------------
 Darwin 27.2.0 Darwin Kernel Version 27.2.0: Wed Oct 14 23:48:16 PDT 2026; root:xnu-13432.41.4~25/RELEASE_ARM64_T8112 arm64 arm

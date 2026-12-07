@@ -21,7 +21,7 @@ pub fn main(init: std.process.Init) !void {
     // Run parts
     const p1 = try part1(gpa, adj);
 
-    const p2anchors = [_]Coord{ Coord{ .x = 47, .y = 30 }, Coord{ .x = 29, .y = 59 }, Coord{ .x = 56, .y = 35 } };
+    const p2anchors = [_]Coord{ .{ .x = 47, .y = 30 }, .{ .x = 29, .y = 59 }, .{ .x = 56, .y = 35 } };
     const p2 = try part2(gpa, adj, p2anchors, 2026);
     defer gpa.free(p2);
 
@@ -60,7 +60,7 @@ const Part1WorkItem = struct {
     depth: u16,
 };
 
-pub fn part1(allocator: Allocator, adj: Adjacency) !u64 {
+pub fn part1(allocator: Allocator, adj: Adjacency) !u16 {
     var work_queue: std.Deque(Part1WorkItem) = .empty;
     defer work_queue.deinit(allocator);
 
@@ -70,8 +70,8 @@ pub fn part1(allocator: Allocator, adj: Adjacency) !u64 {
     // Find the corners and add to the work queue
     var adj_iter = adj.iterator();
     while (adj_iter.next()) |ent| {
-        if (ent.value_ptr.*.size == 2) {
-            try work_queue.pushBack(allocator, Part1WorkItem{ .id = ent.key_ptr.*, .depth = 0 });
+        if (ent.value_ptr.size == 2) {
+            try work_queue.pushBack(allocator, .{ .id = ent.key_ptr.*, .depth = 0 });
             try visited.put(allocator, ent.key_ptr.*, 0);
         }
     }
@@ -85,21 +85,17 @@ pub fn part1(allocator: Allocator, adj: Adjacency) !u64 {
         var conn_iter = adj_ent.keyIterator();
         while (conn_iter.next()) |dst| {
             // Already visited?
-            if (visited.getPtr(dst.*)) |visit_ent| {
-                // Yes - is this path shorter?
-                if (visit_ent.* > work_item.depth) {
-                    // Yes - update
-                    visit_ent.* = work_item.depth;
-                }
-            } else {
-                // No - add to work queue
-                try work_queue.pushBack(allocator, Part1WorkItem{ .id = dst.*, .depth = work_item.depth + 1 });
-                try visited.put(allocator, dst.*, work_item.depth + 1);
+            const gop = try visited.getOrPut(allocator, dst.*);
+            if (!gop.found_existing) {
+                // No - mark visited and add to work queue
+                gop.value_ptr.* = work_item.depth + 1;
+                try work_queue.pushBack(allocator, .{ .id = dst.*, .depth = work_item.depth + 1 });
             }
         }
     }
 
-    var answer: u64 = 0;
+    // Find the point with the maximum distance - that is the centre
+    var answer: u16 = 0;
     var max_dist: u16 = 0;
 
     var visit_iter = visited.iterator();
@@ -135,21 +131,21 @@ pub fn part2(allocator: Allocator, adj: Adjacency, anchors: [3]Coord, target: u1
     // Find a corner
     var adj_iter = adj.iterator();
     while (adj_iter.next()) |ent| {
-        if (ent.value_ptr.*.size == 2) {
+        if (ent.value_ptr.size == 2) {
             // Place corner at 0,0
-            try coords.put(allocator, ent.key_ptr.*, Coord{ .x = 0, .y = 0 });
+            try coords.put(allocator, ent.key_ptr.*, .{ .x = 0, .y = 0 });
 
-            var corner_adj_iter = ent.value_ptr.*.keyIterator();
+            var corner_adj_iter = ent.value_ptr.keyIterator();
             if (corner_adj_iter.next()) |north| {
                 // Place north point at 0,1
-                try coords.put(allocator, north.*, Coord{ .x = 0, .y = 1 });
-                try work_queue.pushBack(allocator, Part2WorkItem{ .id = north.*, .north = true });
+                try coords.put(allocator, north.*, .{ .x = 0, .y = 1 });
+                try work_queue.pushBack(allocator, .{ .id = north.*, .north = true });
             }
 
             if (corner_adj_iter.next()) |east| {
                 // Place east point at 1,0
-                try coords.put(allocator, east.*, Coord{ .x = 1, .y = 0 });
-                try work_queue.pushBack(allocator, Part2WorkItem{ .id = east.*, .north = false });
+                try coords.put(allocator, east.*, .{ .x = 1, .y = 0 });
+                try work_queue.pushBack(allocator, .{ .id = east.*, .north = false });
             }
 
             break;
@@ -171,12 +167,12 @@ pub fn part2(allocator: Allocator, adj: Adjacency, anchors: [3]Coord, target: u1
                 // No - need to place it
                 if (anchored(dst.*, work_item.north, adj, coords)) {
                     // Must be east
-                    try coords.put(allocator, dst.*, Coord{ .x = pos.x + 1, .y = pos.y });
-                    try work_queue.pushBack(allocator, Part2WorkItem{ .id = dst.*, .north = false });
+                    try coords.put(allocator, dst.*, .{ .x = pos.x + 1, .y = pos.y });
+                    try work_queue.pushBack(allocator, .{ .id = dst.*, .north = false });
                 } else {
                     // Must be north
-                    try coords.put(allocator, dst.*, Coord{ .x = pos.x, .y = pos.y + 1 });
-                    try work_queue.pushFront(allocator, Part2WorkItem{ .id = dst.*, .north = true });
+                    try coords.put(allocator, dst.*, .{ .x = pos.x, .y = pos.y + 1 });
+                    try work_queue.pushFront(allocator, .{ .id = dst.*, .north = true });
                 }
             }
         }
@@ -184,7 +180,7 @@ pub fn part2(allocator: Allocator, adj: Adjacency, anchors: [3]Coord, target: u1
 
     // Work out point transformation
     const points: [3]Coord = .{ coords.get(1).?, coords.get(2).?, coords.get(3).? };
-    const isometry = try isometry_2d(points, anchors);
+    const isometry = try isometry2d(points, anchors);
 
     // Calculate target coordinates
     const answer_pt = isometry.apply(coords.get(target).?);
@@ -233,11 +229,11 @@ pub const Isometry = struct {
     t: Coord,
 
     pub fn apply(self: Isometry, p: Coord) Coord {
-        return Coord{ .x = self.R[0][0] * p.x + self.R[0][1] * p.y + self.t.x, .y = self.R[1][0] * p.x + self.R[1][1] * p.y + self.t.y };
+        return .{ .x = self.R[0][0] * p.x + self.R[0][1] * p.y + self.t.x, .y = self.R[1][0] * p.x + self.R[1][1] * p.y + self.t.y };
     }
 };
 
-pub fn isometry_2d(p: [3]Coord, q: [3]Coord) !Isometry {
+pub fn isometry2d(p: [3]Coord, q: [3]Coord) !Isometry {
     for (all_R) |R| {
         // Compute translation from first point
         const tx = q[0].x - (R[0][0] * p[0].x + R[0][1] * p[0].y);
@@ -257,7 +253,7 @@ pub fn isometry_2d(p: [3]Coord, q: [3]Coord) !Isometry {
         }
 
         if (ok) {
-            return .{ .R = R, .t = Coord{ .x = tx, .y = ty } };
+            return .{ .R = R, .t = .{ .x = tx, .y = ty } };
         }
     }
 
@@ -292,7 +288,7 @@ pub fn inputTransform(allocator: Allocator, line: []const u8) !InputEnt {
         try dst_map.put(allocator, dst, {});
     }
 
-    return InputEnt{ .src = src, .dst = dst_map };
+    return .{ .src = src, .dst = dst_map };
 }
 
 // Tests
