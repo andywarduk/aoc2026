@@ -60,141 +60,124 @@ fn part1Resolve(name: []const u8, map: std.StringHashMapUnmanaged(Locator)) Coor
             const coord: Coord = .{ .x = x, .y = y };
             return coord;
         },
-        else => {
-            @panic("Invalid operation in part 1");
-        },
     }
-}
-
-const Part2Map = std.StringHashMapUnmanaged(std.ArrayListUnmanaged(Locator));
-
-pub fn freePart2Map(allocator: Allocator, map: *Part2Map) void {
-    var it = map.valueIterator();
-    while (it.next()) |v| v.deinit(allocator);
-    map.deinit(allocator);
 }
 
 pub fn part2(allocator: Allocator, input: []const InputEnt) ![]u8 {
-    // Build input map
-    var input_map: Part2Map = .empty;
-    defer freePart2Map(allocator, &input_map);
+    // Assign a column index to each name
+    var names: std.StringHashMapUnmanaged(usize) = .empty;
+    defer names.deinit(allocator);
 
-    for (input) |input_ent| {
-        const locator = input_ent.locator;
-        try part2Add(allocator, &input_map, input_ent.name, locator);
-
-        switch (locator) {
-            .offset => |offset| {
-                // Also insert the reverse
-                try part2Add(allocator, &input_map, offset.from, .{ .offset = .{ .from = input_ent.name, .offset = .{ .x = -offset.offset.x, .y = -offset.offset.y } } });
+    for (input) |ent| {
+        _ = try nameIndex(allocator, &names, ent.name);
+        switch (ent.locator) {
+            .position => {},
+            .offset => |o| _ = try nameIndex(allocator, &names, o.from),
+            .between => |b| {
+                _ = try nameIndex(allocator, &names, b.a);
+                _ = try nameIndex(allocator, &names, b.b);
             },
-            .between => |between| {
-                // Also insert on from
-                try part2Add(allocator, &input_map, between.b, .{ .onfrom = .{ .a = between.a, .b = input_ent.name } });
-                // Also insert back from
-                try part2Add(allocator, &input_map, between.a, .{ .backfrom = .{ .a = input_ent.name, .b = between.b } });
-            },
-            else => {},
         }
     }
 
-    // Find the X
-    var stack: std.StringHashMapUnmanaged(void) = .empty;
-    defer stack.deinit(allocator);
-    const coord = (try part2Resolve(allocator, "X", input_map, &stack)).?;
+    const vars = names.count();
+    const rows = input.len;
+    const cols = vars + 2; // coefficients then x and y constants
 
-    return std.fmt.allocPrint(allocator, "{},{}", .{ coord.x, coord.y });
+    // Build the augmented matrix, one equation per input line:
+    //   position: n = p
+    //   offset:   n - from = d
+    //   between:  2n - a - b = 0
+    const m = try allocator.alloc(f64, rows * cols);
+    defer allocator.free(m);
+    @memset(m, 0);
+
+    for (input, 0..) |ent, r| {
+        const row = m[r * cols ..][0..cols];
+        const n = names.get(ent.name).?;
+
+        switch (ent.locator) {
+            .position => |p| {
+                row[n] += 1;
+                row[vars] = @floatFromInt(p.x);
+                row[vars + 1] = @floatFromInt(p.y);
+            },
+            .offset => |o| {
+                row[n] += 1;
+                row[names.get(o.from).?] -= 1;
+                row[vars] = @floatFromInt(o.offset.x);
+                row[vars + 1] = @floatFromInt(o.offset.y);
+            },
+            .between => |b| {
+                row[n] += 2;
+                row[names.get(b.a).?] -= 1;
+                row[names.get(b.b).?] -= 1;
+            },
+        }
+    }
+
+    // Reduce to reduced row echelon form
+    const eps = 1e-9;
+    const pivot_cols = try allocator.alloc(usize, rows);
+    defer allocator.free(pivot_cols);
+
+    var pivots: usize = 0;
+
+    for (0..vars) |c| {
+        if (pivots == rows) break;
+
+        // Partial pivoting: pick the largest magnitude entry in this column
+        var best = pivots;
+        for (pivots + 1..rows) |r| {
+            if (@abs(m[r * cols + c]) > @abs(m[best * cols + c])) best = r;
+        }
+        if (@abs(m[best * cols + c]) < eps) continue; // free column
+
+        const prow = m[pivots * cols ..][0..cols];
+        if (best != pivots) {
+            const brow = m[best * cols ..][0..cols];
+            for (prow, brow) |*a, *b| std.mem.swap(f64, a, b);
+        }
+
+        const scale = prow[c];
+        for (prow) |*v| v.* /= scale;
+
+        for (0..rows) |r| {
+            if (r == pivots) continue;
+            const row = m[r * cols ..][0..cols];
+            const f = row[c];
+            if (@abs(f) < eps) continue;
+            for (row, prow) |*v, p| v.* -= f * p;
+        }
+
+        pivot_cols[pivots] = c;
+        pivots += 1;
+    }
+
+    // Check the system is consistent
+    for (pivots..rows) |r| {
+        const row = m[r * cols ..][0..cols];
+        if (@abs(row[vars]) > eps or @abs(row[vars + 1]) > eps) return error.Inconsistent;
+    }
+
+    // Find X's pivot row - it must not depend on any free variable
+    const xi = names.get("X") orelse return error.NoX;
+    const r = std.mem.indexOfScalar(usize, pivot_cols[0..pivots], xi) orelse return error.Underdetermined;
+    const row = m[r * cols ..][0..cols];
+    for (row[0..vars], 0..) |v, c| {
+        if (c != xi and @abs(v) > eps) return error.Underdetermined;
+    }
+
+    const x: i64 = @intFromFloat(@round(row[vars]));
+    const y: i64 = @intFromFloat(@round(row[vars + 1]));
+
+    return std.fmt.allocPrint(allocator, "{},{}", .{ x, y });
 }
 
-fn part2Add(allocator: Allocator, map: *Part2Map, from: []const u8, locator: Locator) !void {
-    var gop = try map.getOrPut(allocator, from);
-
-    if (!gop.found_existing) {
-        gop.value_ptr.* = .empty;
-    }
-
-    try gop.value_ptr.append(allocator, locator);
-}
-
-fn part2Resolve(allocator: Allocator, name: []const u8, map: Part2Map, stack: *std.StringHashMapUnmanaged(void)) !?Coord {
-    var coord: ?Coord = null;
-
-    if (!stack.contains(name)) {
-        try stack.put(allocator, name, {});
-
-        std.debug.print("Looking at {s}\n", .{name});
-        const ent = map.getEntry(name).?;
-
-        for (ent.value_ptr.items) |locator| {
-            switch (locator) {
-                .position => |pos| {
-                    coord = pos;
-                    break;
-                },
-                else => {},
-            }
-        }
-
-        if (coord == null) {
-            for (ent.value_ptr.items) |locator| {
-                std.debug.print("  {s} is {f}\n", .{ name, locator });
-                switch (locator) {
-                    .position => {
-                        @panic("Location found but not expected");
-                    },
-                    .offset => |offset| {
-                        if (try part2Resolve(allocator, offset.from, map, stack)) |from| {
-                            coord = .{ .x = from.x + offset.offset.x, .y = from.y + offset.offset.y };
-                            break;
-                        }
-                    },
-                    .between => |between| {
-                        if (try part2Resolve(allocator, between.a, map, stack)) |a| {
-                            if (try part2Resolve(allocator, between.b, map, stack)) |b| {
-                                const x = @min(a.x, b.x) + @as(i32, @intCast(@abs(a.x - b.x) / 2));
-                                const y = @min(a.y, b.y) + @as(i32, @intCast(@abs(a.y - b.y) / 2));
-                                coord = .{ .x = x, .y = y };
-                                break;
-                            }
-                        }
-                    },
-                    .onfrom => |onfrom| {
-                        if (try part2Resolve(allocator, onfrom.a, map, stack)) |a| {
-                            if (try part2Resolve(allocator, onfrom.b, map, stack)) |b| {
-                                const x = 2 * b.x - a.x;
-                                const y = 2 * b.y - a.y;
-                                coord = .{ .x = x, .y = y };
-                                break;
-                            }
-                        }
-                    },
-                    .backfrom => |backfrom| {
-                        if (try part2Resolve(allocator, backfrom.a, map, stack)) |a| {
-                            if (try part2Resolve(allocator, backfrom.b, map, stack)) |b| {
-                                const x = 2 * a.x - b.x;
-                                const y = 2 * a.y - b.y;
-                                coord = .{ .x = x, .y = y };
-                                break;
-                            }
-                        }
-                    },
-                }
-            }
-        }
-
-        if (coord != null) {
-            std.debug.print("{s} resolved to {},{}\n", .{ name, coord.?.x, coord.?.y });
-            // ent.value_ptr.deinit(allocator);
-            // ent.value_ptr = .empty;
-            // ent.value_ptr.append(.{.position={.coord = coord}});
-        } else {
-            std.debug.print("{s} not resolved\n", .{name});
-        }
-
-        _ = stack.remove(name);
-    }
-
-    return coord;
+fn nameIndex(allocator: Allocator, names: *std.StringHashMapUnmanaged(usize), name: []const u8) !usize {
+    const gop = try names.getOrPut(allocator, name);
+    if (!gop.found_existing) gop.value_ptr.* = names.count() - 1;
+    return gop.value_ptr.*;
 }
 
 // Input parsing
@@ -214,22 +197,12 @@ pub const Locator = union(enum) {
         a: []const u8,
         b: []const u8,
     },
-    onfrom: struct {
-        a: []const u8,
-        b: []const u8,
-    },
-    backfrom: struct {
-        a: []const u8,
-        b: []const u8,
-    },
 
     pub fn format(self: Locator, writer: *std.Io.Writer) std.Io.Writer.Error!void {
         switch (self) {
             .position => |p| try writer.print("at {},{}", .{ p.x, p.y }),
             .offset => |o| try writer.print("{},{} from {s}", .{ o.offset.x, o.offset.y, o.from }),
             .between => |b| try writer.print("between {s} and {s}", .{ b.a, b.b }),
-            .onfrom => |o| try writer.print("on from {s} past {s}", .{ o.a, o.b }),
-            .backfrom => |b| try writer.print("back from {s} past {s}", .{ b.a, b.b }),
         }
     }
 };
