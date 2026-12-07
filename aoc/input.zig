@@ -82,7 +82,7 @@ pub fn parseLinesWithAllocator(
     const T = TransformResult(transform);
     var list: std.ArrayList(T) = .empty;
     errdefer {
-        for (list.items) |item| gpa.free(item);
+        for (list.items) |*item| freeItem(gpa, item);
         list.deinit(gpa);
     }
 
@@ -90,16 +90,30 @@ pub fn parseLinesWithAllocator(
     while (it.next()) |line| {
         const R = @typeInfo(@TypeOf(transform)).@"fn".return_type.?;
         const value = if (@typeInfo(R) == .error_union) try transform(gpa, line) else transform(gpa, line);
-        errdefer gpa.free(value);
-        try list.append(gpa, value);
+        var v = value;
+        errdefer freeItem(gpa, &v);
+        try list.append(gpa, v);
     }
 
     return list.toOwnedSlice(gpa);
 }
 
+/// Frees one item produced by a `parseLinesWithAllocator` transform: calls
+/// `deinit(gpa)` if the item type has one, otherwise treats it as a slice.
+fn freeItem(gpa: Allocator, item: anytype) void {
+    const T = @TypeOf(item.*);
+    switch (@typeInfo(T)) {
+        .@"struct", .@"union", .@"enum", .@"opaque" => if (@hasDecl(T, "deinit")) {
+            item.deinit(gpa);
+        } else @compileError("transform result type " ++ @typeName(T) ++ " needs a deinit(Allocator) method"),
+        .pointer => gpa.free(item.*),
+        else => @compileError("cannot free transform result type " ++ @typeName(T)),
+    }
+}
+
 /// Frees a slice returned by `parseLinesWithAllocator`, including each item.
 pub fn freeInput(gpa: Allocator, input: anytype) void {
-    for (input) |item| gpa.free(item);
+    for (input) |*item| freeItem(gpa, @constCast(item));
     gpa.free(input);
 }
 
