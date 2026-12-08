@@ -41,5 +41,5 @@ test "example 2-1" {
 }
 
 test "example 2-2" {
-    try testPart2(example_input, 100000000000000, "edebcaac");
+    try testPart2(example_input, day.part2_addition, "edebcaac");
 }

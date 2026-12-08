@@ -19,7 +19,7 @@ pub fn main(init: std.process.Init) !void {
     defer gpa.free(p1);
 
     // Part 2
-    const p2 = try part2(gpa, input, 100000000000000);
+    const p2 = try part2(gpa, input, part2_addition);
     defer gpa.free(p2);
 
     // Run parts
@@ -29,15 +29,15 @@ pub fn main(init: std.process.Init) !void {
 pub fn part1(allocator: Allocator, input: Input) ![]u8 {
     // Start key material array
     var key_material: std.ArrayList(u8) = .empty;
+    defer key_material.deinit(allocator);
 
     try key_material.appendSlice(allocator, input.seed);
-    defer key_material.deinit(allocator);
 
     // Loop start
     var in_pos: usize = 0;
     var in_len: usize = 1;
 
-    while (in_pos < input.start + input.len) {
+    while (key_material.items.len < input.start - 1 + input.len) {
         // Make sure there is room for the additional characters
         try key_material.ensureUnusedCapacity(allocator, in_len);
 
@@ -46,7 +46,7 @@ pub fn part1(allocator: Allocator, input: Input) ![]u8 {
 
         // Add the characters
         while (add.next()) |c| {
-            try key_material.append(allocator, c);
+            key_material.appendAssumeCapacity(c);
         }
 
         // Move to next
@@ -55,54 +55,43 @@ pub fn part1(allocator: Allocator, input: Input) ![]u8 {
     }
 
     // Return the answer
-    return try allocator.dupe(u8, key_material.items[input.start - 1 .. input.start - 1 + input.len]);
+    const answer = try allocator.dupe(u8, key_material.items[input.start - 1 .. input.start - 1 + input.len]);
+
+    return answer;
 }
+
+pub const part2_addition = 100_000_000_000_000;
 
 pub fn part2(allocator: Allocator, input: Input, addition: u64) ![]u8 {
     // Create the answer array
-    var answer: std.ArrayList(u8) = .empty;
-    defer answer.deinit(allocator);
+    const answer = try allocator.alloc(u8, input.len);
 
-    // Get seed length s a float
-    const seed_len: f64 = @floatFromInt(input.seed.len);
-
-    // Get starting position as a float
-    var pos: f64 = @floatFromInt(input.start);
-
-    // Add the start offset
-    pos += @floatFromInt(addition);
+    // Get starting position
+    const start_pos = input.start + addition;
 
     // Loop for required length
-    for (0..input.len) |_| {
+    for (answer, 0..) |*c, i| {
+        var next = start_pos + i;
+
         // Work backwards until we reach a position in the seed string
-        var next = pos;
-        while (next > seed_len) {
-            next = calcChar(next, seed_len);
+        while (next > input.seed.len) {
+            next = calcChar(next, input.seed.len);
         }
 
-        // Convert position to integer
-        const idx: usize = @intFromFloat(next);
-
-        // Get the character in the seed string
-        try answer.append(allocator, input.seed[idx - 1]);
-
-        // Move to next position
-        pos += 1;
+        // Add character to answer
+        c.* = input.seed[next - 1];
     }
 
     // Return the answer
-    return try allocator.dupe(u8, answer.items);
+    return answer;
 }
 
-fn calcChar(pos: f64, seed_len: f64) f64 {
+fn calcChar(pos: u64, seed_len: u64) u64 {
     // Calculate the position minus the seed string length
     const tpos = pos - seed_len - 1;
 
-    // Calculate the triangular number root
-    const tr = (@sqrt((tpos * 8) + 1) - 1) / 2;
-
-    // Calculate the triangular number root as an integer (index)
-    const tn = std.math.floor(tr);
+    // Calculate the triangular number root as an integer
+    const tn: u64 = (std.math.sqrt((tpos * 8) + 1) - 1) / 2;
 
     // Calculate the triangle number from the triangular number index
     const tns = (tn * (tn + 1)) / 2;
@@ -121,10 +110,10 @@ fn calcChar(pos: f64, seed_len: f64) f64 {
 
 // Input parsing
 
-const Input = struct {
+pub const Input = struct {
     seed: []const u8,
-    start: usize,
-    len: usize,
+    start: u64,
+    len: u64,
 };
 
 pub fn parseInput(text: []const u8) !Input {
@@ -139,13 +128,13 @@ pub fn parseInput(text: []const u8) !Input {
     var l2_split = std.mem.splitScalar(u8, l2, ' ');
     _ = l2_split.next();
     _ = l2_split.next();
-    const start = try std.fmt.parseInt(usize, l2_split.next().?, 10);
+    const start = try std.fmt.parseInt(u64, l2_split.next().?, 10);
 
     const l3 = lines.next().?;
     var l3_split = std.mem.splitScalar(u8, l3, ' ');
     _ = l3_split.next();
     _ = l3_split.next();
-    const len = try std.fmt.parseInt(usize, l3_split.next().?, 10);
+    const len = try std.fmt.parseInt(u64, l3_split.next().?, 10);
 
     return .{ .seed = seed, .start = start, .len = len };
 }
