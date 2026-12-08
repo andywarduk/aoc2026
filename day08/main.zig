@@ -14,9 +14,11 @@ pub fn main(init: std.process.Init) !void {
 
     const input = try parseInput(text);
 
+    // Part 1
     const p1 = try part1(gpa, input);
     defer gpa.free(p1);
 
+    // Part 2
     const p2 = try part2(gpa, input, 100000000000000);
     defer gpa.free(p2);
 
@@ -25,67 +27,94 @@ pub fn main(init: std.process.Init) !void {
 }
 
 pub fn part1(allocator: Allocator, input: Input) ![]u8 {
+    // Start key material array
     var key_material: std.ArrayList(u8) = .empty;
 
     try key_material.appendSlice(allocator, input.seed);
     defer key_material.deinit(allocator);
 
+    // Loop start
     var in_pos: usize = 0;
     var in_len: usize = 1;
 
     while (in_pos < input.start + input.len) {
+        // Make sure there is room for the additional characters
         try key_material.ensureUnusedCapacity(allocator, in_len);
 
+        // Get the characters to add
         var add = std.mem.reverseIterator(key_material.items[in_pos .. in_pos + in_len]);
+
+        // Add the characters
         while (add.next()) |c| {
             try key_material.append(allocator, c);
         }
 
+        // Move to next
         in_pos += 1;
         in_len += 1;
     }
 
+    // Return the answer
     return try allocator.dupe(u8, key_material.items[input.start - 1 .. input.start - 1 + input.len]);
 }
 
 pub fn part2(allocator: Allocator, input: Input, addition: u64) ![]u8 {
+    // Create the answer array
     var answer: std.ArrayList(u8) = .empty;
     defer answer.deinit(allocator);
 
+    // Get seed length s a float
     const seed_len: f64 = @floatFromInt(input.seed.len);
-    var c: f64 = @floatFromInt(input.start);
-    c += @floatFromInt(addition);
 
+    // Get starting position as a float
+    var pos: f64 = @floatFromInt(input.start);
+
+    // Add the start offset
+    pos += @floatFromInt(addition);
+
+    // Loop for required length
     for (0..input.len) |_| {
-        std.debug.print("==== c {} ====\n", .{c});
-
-        var next = c;
+        // Work backwards until we reach a position in the seed string
+        var next = pos;
         while (next > seed_len) {
             next = calcChar(next, seed_len);
         }
 
+        // Convert position to integer
         const idx: usize = @intFromFloat(next);
+
+        // Get the character in the seed string
         try answer.append(allocator, input.seed[idx - 1]);
 
-        c += 1.0;
+        // Move to next position
+        pos += 1;
     }
 
+    // Return the answer
     return try allocator.dupe(u8, answer.items);
 }
 
-fn calcChar(c_pos: f64, seed_len: f64) f64 {
-    const c = c_pos - seed_len - 1;
-    std.debug.print("== c_pos {} -> c {} ==\n", .{ c_pos, c });
-    const tr = (@sqrt((c * 8) + 1) - 1) / 2;
-    std.debug.print("c {} triangle root is {}\n", .{ c, tr });
+fn calcChar(pos: f64, seed_len: f64) f64 {
+    // Calculate the position minus the seed string length
+    const tpos = pos - seed_len - 1;
+
+    // Calculate the triangular number root
+    const tr = (@sqrt((tpos * 8) + 1) - 1) / 2;
+
+    // Calculate the triangular number root as an integer (index)
     const tn = std.math.floor(tr);
+
+    // Calculate the triangle number from the triangular number index
     const tns = (tn * (tn + 1)) / 2;
-    std.debug.print("triangle number is {} -> {}\n", .{ tn, tns });
+
+    // Calculate which step produced this number
     const step = tn + 1;
-    const offset = c - tns + 1;
-    std.debug.print("character {} of step {}\n", .{ offset, step });
+
+    // Calculate the offset in to the character addition that produced this character
+    const offset = tpos - tns + 1;
+
+    // Calculate the origin character
     const origin = step + (step - offset);
-    std.debug.print("origin pos {}\n", .{origin});
 
     return origin;
 }

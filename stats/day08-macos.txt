@@ -1,0 +1,23 @@
+Part 1: nhkbmvwmdwkbmdnh
+Part 2: bdmvwnhkkwdnhkbm
+        0.00 real         0.00 user         0.00 sys
+             2818048  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+                 336  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+                   6  involuntary context switches
+            23889599  instructions retired
+             6822184  cycles elapsed
+             2064744  peak memory footprint
+------------------------------------------
+Darwin 27.2.0 Darwin Kernel Version 27.2.0: Wed Oct 14 23:48:16 PDT 2026; root:xnu-13432.41.4~25/RELEASE_ARM64_T8112 arm64 arm
+zig 0.17.1
