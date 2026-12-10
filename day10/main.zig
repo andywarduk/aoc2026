@@ -24,8 +24,15 @@ pub fn part1(allocator: Allocator, maps: []const Map) !u64 {
     var answer: u64 = 1;
 
     for (maps) |map| {
+        // Calculate distance from shelter for all grid positions
+        const dists = try shelterDistances(allocator, map);
+        defer freeGrid(allocator, dists);
+
         // Sum all shortest distances to the shelter
-        answer *= try sumDistances(allocator, map, map.robots);
+        var robot_sum: u64 = 0;
+        for (map.robots) |robot| robot_sum += dists[robot.y][robot.x];
+
+        answer *= robot_sum;
     }
 
     return answer;
@@ -39,73 +46,6 @@ pub fn part2(allocator: Allocator, maps: []const Map) !u64 {
     }
 
     return answer;
-}
-
-fn sumDistances(allocator: Allocator, map: Map, robots: []const Coord) !u64 {
-    var robot_sum: u64 = 0;
-
-    for (robots) |robot| {
-        robot_sum += try shortestPathToShelter(allocator, map, robot);
-    }
-
-    return robot_sum;
-}
-
-const WorkEnt1 = struct {
-    coord: Coord,
-    dist: u64,
-};
-
-fn shortestPathToShelter(allocator: Allocator, map: Map, robot: Coord) !u64 {
-    // Create the work queue
-    var work: std.Deque(WorkEnt1) = .empty;
-    defer work.deinit(allocator);
-
-    // Create the visited hash set
-    var visited: std.AutoHashMapUnmanaged(Coord, void) = .empty;
-    defer visited.deinit(allocator);
-
-    // Push the first work entry and mark as visited
-    try work.pushBack(allocator, WorkEnt1{ .coord = robot, .dist = 0 });
-    try visited.put(allocator, robot, {});
-
-    // Get the next work entry
-    while (work.popFront()) |work_item| {
-        // Unpack coordinates
-        const x = work_item.coord.x;
-        const y = work_item.coord.y;
-
-        // On the shelter?
-        if (map.lines[y][x] == .Shelter) {
-            // Yes - return distance travelled
-            return work_item.dist;
-        }
-
-        // Add one to distance travelled
-        const dist = work_item.dist + 1;
-
-        // Check all adjacent squares for valid movements
-        try checkSquare(allocator, x, y - 1, dist, map, &visited, &work);
-        try checkSquare(allocator, x + 1, y, dist, map, &visited, &work);
-        try checkSquare(allocator, x, y + 1, dist, map, &visited, &work);
-        try checkSquare(allocator, x - 1, y, dist, map, &visited, &work);
-    }
-
-    @panic("Route not found");
-}
-
-fn checkSquare(allocator: Allocator, x: u64, y: u64, dist: u64, map: Map, visited: *std.AutoHashMapUnmanaged(Coord, void), work: *std.Deque(WorkEnt1)) !void {
-    // Valid movement is landing on an empty square or the shelter
-    if (map.lines[y][x] == .Empty or map.lines[y][x] == .Shelter) {
-        const coord = Coord{ .x = x, .y = y };
-
-        // Already visited this coordinate?
-        if (!visited.contains(coord)) {
-            // No - add work item and mark as visited
-            try work.pushBack(allocator, WorkEnt1{ .coord = coord, .dist = dist });
-            try visited.put(allocator, coord, {});
-        }
-    }
 }
 
 const WorkEnt2 = struct {
@@ -169,7 +109,7 @@ fn shortestAllPathsToShelter(allocator: Allocator, map: Map) !u64 {
             var moved = false;
 
             for (work_item.coords, new_pos) |robot, *new| {
-                if (checkMovement(map, robot, movement[0], movement[1])) {
+                if (checkMovement(map, robot, movement)) {
                     new.* = moveCoord(robot, movement);
                     moved = true;
                 } else {
@@ -290,12 +230,11 @@ fn moveCoord(coord: Coord, movement: [2]i8) Coord {
     };
 }
 
-fn checkMovement(map: Map, coord: Coord, dx: i8, dy: i8) bool {
-    const x: usize = @intCast(@as(isize, @intCast(coord.x)) + dx);
-    const y: usize = @intCast(@as(isize, @intCast(coord.y)) + dy);
+fn checkMovement(map: Map, coord: Coord, movement: [2]i8) bool {
+    const next = moveCoord(coord, movement);
 
     // Movement is valid if landing on an empty square or the shelter
-    return switch (map.lines[y][x]) {
+    return switch (map.lines[next.y][next.x]) {
         .Empty, .Shelter => true,
         else => false,
     };
