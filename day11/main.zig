@@ -23,7 +23,6 @@ pub fn part1(input: []const InputEnt, start_acc: i64) i64 {
     var acc = start_acc;
 
     for (input) |instruction| {
-        std.debug.print("before {}\n", .{acc});
         if (instruction.condition) |condition| {
             switch (condition.op) {
                 .gt => if (acc <= condition.lit) continue,
@@ -40,92 +39,146 @@ pub fn part1(input: []const InputEnt, start_acc: i64) i64 {
             .acc => acc,
             .lit => |lit| lit,
         };
-        std.debug.print("{} {}\n", .{ left, right });
 
         acc = switch (instruction.op) {
             .add => left + right,
             .sub => left - right,
         };
-
-        std.debug.print("acc {}\n", .{acc});
     }
 
     return acc;
 }
 
-const WorkEnt = struct {
-    ins: usize,
-    acc: i64,
+const Interval = struct {
+    lo: i64, // inclusive range of acc values
+    hi: i64,
+    count: i64, // starting values that reach each acc in the range
 };
 
+const Affine = struct { sign: i64, offset: i64 };
+
+fn affine(v: Value) Affine {
+    return switch (v) {
+        .acc => .{ .sign = 1, .offset = 0 },
+        .lit => |lit| .{ .sign = 0, .offset = lit },
+    };
+}
+
 pub fn part2(allocator: Allocator, input: []const InputEnt, target: i64) !i64 {
-    var work: std.Deque(WorkEnt) = .empty;
-    defer work.deinit(allocator);
+    // Create intervals array list
+    var intervals: std.ArrayList(Interval) = .empty;
+    defer intervals.deinit(allocator);
 
-    try work.pushBack(allocator, WorkEnt{ .ins = input.len - 1, .acc = target });
+    // Create next intervals array list
+    var next: std.ArrayList(Interval) = .empty;
+    defer next.deinit(allocator);
 
-    while (work.popFront()) |work_item| {
-        const instruction = input[work_item.ins];
+    // Start with single interval spanning i64 range
+    try intervals.append(allocator, .{ .lo = std.math.minInt(i64), .hi = std.math.maxInt(i64), .count = 1 });
 
-        const left: ?i64 = switch (instruction.left) {
-            .acc => null,
-            .lit => |lit| lit,
+    for (input) |instruction| {
+        // New acc = sign * acc + offset
+        const l = affine(instruction.left);
+        const r = affine(instruction.right);
+
+        const sign: i64, const offset: i64 = switch (instruction.op) {
+            .add => .{ l.sign + r.sign, l.offset + r.offset },
+            .sub => .{ l.sign - r.sign, l.offset - r.offset },
         };
 
-        const right: ?i64 = switch (instruction.right) {
-            .acc => null,
-            .lit => |lit| lit,
-        };
+        std.debug.assert(sign == 1 or sign == -1);
 
-        const prev_acc: i64 = switch (instruction.op) {
-            .add => if (left) |l| work_item.acc - l else work_item.acc - right.?,
-            .sub => if (left) |l| l - work_item.acc else work_item.acc + right.?,
-        };
+        // Clear the next array list
+        next.clearRetainingCapacity();
 
-        if (instruction.condition) |condition| {
-            var prev_taken = false;
-            var not_taken = false;
+        // Loop all intervals
+        for (intervals.items) |iv| {
+            // Part of the range where the instruction runs
+            var lo = iv.lo;
+            var hi = iv.hi;
 
-            switch (condition.op) {
-                .gt => {
-                    if (prev_acc > condition.lit) {
-                        prev_taken = true;
-                    }
-                    if (work_item.acc > condition.lit) {
-                        not_taken = true;
-                    }
-                },
-                .lt => {
-                    if (prev_acc < condition.lit) {
-                        prev_taken = true;
-                    }
-                    if (work_item.acc < condition.lit) {
-                        not_taken = true;
-                    }
-                },
-            }
-
-            if (!not_taken) {
-                // Path where condition does not match
-                if (work_item.ins == 0) {
-                    std.debug.print("answer {}\n", .{work_item.acc});
-                } else {
-                    try work.pushBack(allocator, WorkEnt{ .ins = work_item.ins - 1, .acc = work_item.acc });
+            // Adjust range for condition
+            if (instruction.condition) |cond| {
+                switch (cond.op) {
+                    .gt => lo = @max(lo, cond.lit +| 1),
+                    .lt => hi = @min(hi, cond.lit -| 1),
                 }
             }
 
-            if (!prev_taken) continue;
+            if (lo > hi) {
+                // This instruction's condition is never true for this range
+                try next.append(allocator, iv);
+                continue;
+            }
+
+            // Parts where the condition fails pass through unchanged
+            if (iv.lo < lo) try next.append(allocator, .{ .lo = iv.lo, .hi = lo -| 1, .count = iv.count });
+            if (hi < iv.hi) try next.append(allocator, .{ .lo = hi +| 1, .hi = iv.hi, .count = iv.count });
+
+            // Adjust range by performing the operation
+            const a = sign *| lo +| offset;
+            const b = sign *| hi +| offset;
+            try next.append(allocator, .{ .lo = @min(a, b), .hi = @max(a, b), .count = iv.count });
         }
 
-        // Path with no condition or condition true
-        if (work_item.ins == 0) {
-            std.debug.print("answer {}\n", .{prev_acc});
-        } else {
-            try work.pushBack(allocator, WorkEnt{ .ins = work_item.ins - 1, .acc = prev_acc });
-        }
+        // Merge overlapping ranges, summing their counts
+        try normalise(allocator, next.items, &intervals);
     }
 
-    return 0; // TODO
+    // Find the range(s) with the target and report the total number of inputs that reached it
+    var total: i64 = 0;
+
+    for (intervals.items) |iv| {
+        if (iv.lo <= target and target <= iv.hi) total += iv.count;
+    }
+
+    return total;
+}
+
+const Event = struct { at: i64, delta: i64 };
+
+fn normalise(allocator: Allocator, in: []const Interval, out: *std.ArrayList(Interval)) !void {
+    // Sort the incoming intervals' start and end values
+    var events: std.ArrayList(Event) = .empty;
+    defer events.deinit(allocator);
+
+    for (in) |iv| {
+        try events.append(allocator, .{ .at = iv.lo, .delta = iv.count });
+        try events.append(allocator, .{ .at = iv.hi +| 1, .delta = -iv.count });
+    }
+
+    std.mem.sort(Event, events.items, {}, struct {
+        fn lessThan(_: void, a: Event, b: Event) bool {
+            return a.at < b.at;
+        }
+    }.lessThan);
+
+    // Clear the out interval array list
+    out.clearRetainingCapacity();
+
+    var count: i64 = 0;
+
+    // Loop interval start and end points
+    for (events.items[0 .. events.items.len - 1], events.items[1..]) |ev, next_ev| {
+        count += ev.delta;
+
+        // Wait until every event at this position is applied
+        if (count == 0 or next_ev.at == ev.at) continue;
+
+        if (out.items.len > 0) {
+            const last = &out.items[out.items.len - 1];
+
+            // Need to combine this range?
+            if (last.hi +| 1 == ev.at and last.count == count) {
+                // Yes
+                last.hi = next_ev.at - 1;
+                continue;
+            }
+        }
+
+        // Add out range
+        try out.append(allocator, .{ .lo = ev.at, .hi = next_ev.at - 1, .count = count });
+    }
 }
 
 // Input parsing
